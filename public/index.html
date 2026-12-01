@@ -297,39 +297,87 @@
       lucide.createIcons();
     }
 
-    // 1. Load Home Feed
+    // Recursively extract drama items from any nested API response
+    function extractDramas(obj, results = [], seen = new Set()) {
+      if (!obj || typeof obj !== 'object') return results;
+
+      if (Array.isArray(obj)) {
+        for (const el of obj) extractDramas(el, results, seen);
+        return results;
+      }
+
+      const id = obj.id || obj.bookId || obj.dramaId || obj.slug;
+      const title = obj.title || obj.name || obj.bookName;
+      const cover = obj.cover || obj.poster || obj.coverWap || obj.image || obj.thumb;
+
+      if (id && title && cover && !seen.has(String(id))) {
+        seen.add(String(id));
+        results.push({
+          id,
+          provider: obj.provider || obj.source || 'dramabox',
+          title,
+          cover,
+          intro: obj.intro || obj.description || '',
+          episodes: obj.episodes || obj.totalEpisodes || obj.chapterCount || 1
+        });
+        return results;
+      }
+
+      for (const val of Object.values(obj)) {
+        if (val && typeof val === 'object') extractDramas(val, results, seen);
+      }
+      return results;
+    }
+
+    // 1. Load Home Feed (direct browser fetch first, then Vercel proxy fallback)
     async function loadHome(reset = false) {
+      const grid = document.getElementById('drama-grid');
       if (reset) {
         state.offset = 0;
-        document.getElementById('drama-grid').innerHTML = '';
+        grid.innerHTML = '';
       }
       const btn = document.getElementById('load-more-btn');
       btn.textContent = 'Loading...';
+
+      const directUrl = `https://reelfren.net/api/home?lang=${state.lang}&offset=${state.offset}&cv=new-feeds-v8&fast=1`;
+      const proxyUrl = `/api/home?lang=${state.lang}&offset=${state.offset}`;
+
       try {
-        const res = await fetch(`/api/home?lang=${state.lang}&offset=${state.offset}`);
-        const data = await res.json();
-        const items = data.items || data.data || data.list || (Array.isArray(data) ? data : []);
-        const grid = document.getElementById('drama-grid');
+        let data;
+        try {
+          const directRes = await fetch(directUrl);
+          if (!directRes.ok) throw new Error('Direct blocked');
+          data = await directRes.json();
+        } catch {
+          const proxyRes = await fetch(proxyUrl);
+          data = await proxyRes.json();
+          if (!proxyRes.ok || data.error) {
+            throw new Error(data.details || data.error || `HTTP ${proxyRes.status}`);
+          }
+        }
+
+        const items = extractDramas(data);
+        if (items.length === 0 && reset) {
+          grid.innerHTML = `<p style="grid-column:1/-1;color:#9ca3af;">No dramas found.</p>`;
+          return;
+        }
 
         items.forEach(item => {
-          const id = item.id || item.bookId || item.dramaId;
-          const provider = item.provider || 'dramabox';
-          const title = item.title || item.name || 'Untitled';
-          const cover = item.cover || item.poster || '';
-          const episodes = item.episodes || item.totalEpisodes || '?';
-          const slug = `${id}-${slugify(title)}`;
+          const slug = String(item.id).includes('-')
+            ? item.id
+            : `${item.id}-${slugify(item.title)}`;
 
           const card = document.createElement('div');
           card.className = 'card';
-          card.onclick = () => openDrama(provider, slug, { id, provider, title, cover, episodes });
+          card.onclick = () => openDrama(item.provider, slug, item);
           card.innerHTML = `
             <div class="card-cover">
-              <img src="${cover}" alt="${title}" loading="lazy" />
-              <span class="badge">${provider}</span>
-              <span class="ep-badge">${episodes} EP</span>
+              <img src="${item.cover}" alt="${item.title}" loading="lazy" />
+              <span class="badge">${item.provider}</span>
+              <span class="ep-badge">${item.episodes || '?'} EP</span>
             </div>
             <div class="card-body">
-              <div class="card-title">${title}</div>
+              <div class="card-title">${item.title}</div>
             </div>
           `;
           grid.appendChild(card);
@@ -337,50 +385,41 @@
 
         state.offset += items.length || 20;
       } catch (e) {
-        console.error(e);
+        grid.innerHTML = `<p style="grid-column:1/-1;color:#ff6b81;">Failed to load: ${e.message}</p>`;
       } finally {
         btn.textContent = 'Load More';
       }
     }
 
-    // 2. Open Drama Detail
-    async function openDrama(provider, slug, fallback) {
+    // 2. Open Drama Detail (instant using home feed data)
+    function openDrama(provider, slug, item) {
       showView('detail');
-      document.getElementById('detail-hero').innerHTML = '<p>Loading drama details...</p>';
-      document.getElementById('detail-episodes').innerHTML = '';
+      const d = { ...item, slug, provider };
+      state.currentDrama = d;
 
-      try {
-        const res = await fetch(`/api/drama/${provider}/${slug}?lang=${state.lang}`);
-        const data = await res.json();
-        const d = data.detail || fallback;
-        d.slug = slug;
-        d.provider = provider;
-        state.currentDrama = d;
+      const total = Number(d.episodes) || 1;
 
-        document.getElementById('detail-hero').innerHTML = `
-          <img src="${d.cover}" alt="${d.title}" />
-          <div class="detail-meta">
-            <h1>${d.title}</h1>
-            <p>${d.intro || 'No synopsis available.'}</p>
-            <button class="btn" onclick="openPlayer(1)">
-              <i data-lucide="play"></i> Start Episode 1
-            </button>
-          </div>
-        `;
+      document.getElementById('detail-hero').innerHTML = `
+        <img src="${d.cover}" alt="${d.title}" />
+        <div class="detail-meta">
+          <h1>${d.title}</h1>
+          <p>${d.intro || 'No synopsis available.'}</p>
+          <button class="btn" onclick="openPlayer(1)">
+            <i data-lucide="play"></i> Start Episode 1
+          </button>
+        </div>
+      `;
 
-        const total = d.episodes || (d.videos ? d.videos.length : 1);
-        const epGrid = document.getElementById('detail-episodes');
-        for (let i = 1; i <= total; i++) {
-          const b = document.createElement('button');
-          b.className = 'episode-link';
-          b.textContent = `EP ${i}`;
-          b.onclick = () => openPlayer(i);
-          epGrid.appendChild(b);
-        }
-        lucide.createIcons();
-      } catch (e) {
-        document.getElementById('detail-hero').innerHTML = '<p>Failed to load drama details.</p>';
+      const epGrid = document.getElementById('detail-episodes');
+      epGrid.innerHTML = '';
+      for (let i = 1; i <= total; i++) {
+        const b = document.createElement('button');
+        b.className = 'episode-link';
+        b.textContent = `EP ${i}`;
+        b.onclick = () => openPlayer(i);
+        epGrid.appendChild(b);
       }
+      lucide.createIcons();
     }
 
     // 3. Open Vertical Swipe Player
@@ -391,7 +430,7 @@
       showView('watch');
       document.getElementById('watch-title').textContent = d.title;
 
-      const total = d.episodes || (d.videos ? d.videos.length : 1);
+      const total = Number(d.episodes) || 1;
       const wrapper = document.getElementById('swiper-wrapper');
       wrapper.innerHTML = '';
 
