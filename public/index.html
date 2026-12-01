@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#050510" />
+  <meta name="color-scheme" content="dark" />
+  <title>ReelFren - Short Drama Player</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swiper@11/swiper-bundle.min.css" />
+  <script src="https://cdn.jsdelivr.net/npm/swiper@11/swiper-bundle.min.js"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>
+    :root {
+      --bg: #050510;
+      --surface: #0f1021;
+      --glass: rgba(15, 16, 33, 0.85);
+      --border: rgba(255, 255, 255, 0.1);
+      --accent: #ff2a5f;
+      --text: #f4f4f8;
+      --muted: #9ca3af;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, sans-serif;
+      overflow-x: hidden;
+    }
+    button { cursor: pointer; background: none; border: none; color: inherit; font: inherit; }
+    a { color: inherit; text-decoration: none; }
+
+    /* Topbar */
+    .topbar {
+      position: sticky; top: 0; z-index: 40;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 14px 20px;
+      background: rgba(5, 5, 16, 0.85);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+    }
+    .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 1.1rem; letter-spacing: 0.5px; }
+    .topbar-tools { display: flex; align-items: center; gap: 10px; }
+    .icon-button {
+      width: 36px; height: 36px; border-radius: 50%;
+      display: grid; place-items: center;
+      background: rgba(255,255,255,0.08);
+      transition: background 0.2s;
+    }
+    .icon-button:hover { background: rgba(255,255,255,0.16); }
+    select.lang-select {
+      background: rgba(255,255,255,0.08); color: var(--text);
+      border: 1px solid var(--border); border-radius: 8px;
+      padding: 6px 10px; font-size: 0.85rem;
+    }
+
+    /* Home Grid */
+    .container { max-width: 1200px; margin: 0 auto; padding: 20px; }
+    .section-title { font-size: 1.25rem; font-weight: 700; margin-bottom: 16px; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+      gap: 16px;
+    }
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 12px; overflow: hidden; cursor: pointer;
+      transition: transform 0.2s, border-color 0.2s;
+    }
+    .card:hover { transform: translateY(-4px); border-color: var(--accent); }
+    .card-cover { position: relative; aspect-ratio: 2/3; background: #14162b; }
+    .card-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .badge {
+      position: absolute; top: 8px; left: 8px;
+      background: rgba(0,0,0,0.75); padding: 3px 7px;
+      border-radius: 6px; font-size: 0.7rem; font-weight: 600; text-transform: uppercase;
+    }
+    .ep-badge {
+      position: absolute; bottom: 8px; right: 8px;
+      background: var(--accent); padding: 2px 7px;
+      border-radius: 6px; font-size: 0.72rem; font-weight: 600;
+    }
+    .card-body { padding: 10px; }
+    .card-title {
+      font-size: 0.9rem; font-weight: 600; line-height: 1.3;
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+    }
+    .load-more-wrap { text-align: center; margin: 28px 0; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      padding: 10px 20px; border-radius: 10px; font-weight: 600; font-size: 0.9rem;
+      background: var(--accent); color: #fff;
+    }
+    .btn-ghost { background: rgba(255,255,255,0.08); border: 1px solid var(--border); }
+
+    /* Drama Detail View */
+    .detail-hero {
+      display: grid; grid-template-columns: 200px 1fr; gap: 24px;
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 16px; padding: 20px; margin-bottom: 24px;
+    }
+    @media (max-width: 640px) { .detail-hero { grid-template-columns: 1fr; } }
+    .detail-hero img { width: 100%; border-radius: 12px; aspect-ratio: 2/3; object-fit: cover; }
+    .detail-meta h1 { font-size: 1.5rem; margin-bottom: 10px; }
+    .detail-meta p { color: var(--muted); line-height: 1.6; margin-bottom: 16px; font-size: 0.95rem; }
+
+    /* Watch Shell (Vertical Swipe Player) */
+    .watch-shell {
+      position: fixed; inset: 0; z-index: 50;
+      background: #000; display: flex; flex-direction: column;
+    }
+    .watch-topbar {
+      position: absolute; top: 0; left: 0; right: 0; z-index: 60;
+      background: linear-gradient(to bottom, rgba(0,0,0,0.8), transparent);
+      border-bottom: none;
+    }
+    .watch-main { flex: 1; height: 100%; width: 100%; position: relative; }
+    .watch-swiper { width: 100%; height: 100%; }
+    .phone-player {
+      position: relative; width: 100%; height: 100%;
+      display: flex; align-items: center; justify-content: center;
+      background: #050510;
+    }
+    .player-frame {
+      width: 100%; max-width: 460px; height: 100%;
+      border: none; background: #000;
+    }
+    .watch-actions {
+      position: absolute; right: 16px; bottom: 90px; z-index: 65;
+      display: flex; flex-direction: column; gap: 18px; align-items: center;
+    }
+    .watch-action {
+      display: flex; flex-direction: column; align-items: center; gap: 4px;
+      font-size: 0.72rem; text-shadow: 0 1px 4px rgba(0,0,0,0.8);
+    }
+    .watch-action button {
+      width: 44px; height: 44px; border-radius: 50%;
+      background: rgba(0,0,0,0.5); backdrop-filter: blur(8px);
+      display: grid; place-items: center;
+    }
+    .watch-action button.active { color: var(--accent); }
+    .watch-overlay {
+      position: absolute; left: 16px; bottom: 28px; z-index: 65;
+      pointer-events: none;
+    }
+    .chips { display: flex; gap: 8px; }
+    .chip {
+      background: rgba(0,0,0,0.65); border: 1px solid var(--border);
+      padding: 4px 10px; border-radius: 999px; font-size: 0.78rem; font-weight: 600;
+    }
+
+    /* Episode Matrix Drawer */
+    .watch-episodes {
+      position: fixed; top: 0; right: 0; bottom: 0; width: 340px; max-width: 90vw;
+      z-index: 80; background: var(--glass); backdrop-filter: blur(18px);
+      border-left: 1px solid var(--border); padding: 20px;
+      display: flex; flex-direction: column;
+      transform: translateX(100%); transition: transform 0.25s ease;
+    }
+    .watch-episodes.open { transform: translateX(0); }
+    .episode-panel-head {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 16px;
+    }
+    .episode-range-select {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 14px; font-size: 0.85rem; color: var(--muted);
+    }
+    .episode-grid {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px;
+      overflow-y: auto; flex: 1; align-content: start;
+    }
+    .episode-link {
+      padding: 10px 6px; border-radius: 8px; font-size: 0.82rem; font-weight: 600;
+      background: rgba(255,255,255,0.06); border: 1px solid var(--border);
+      text-align: center;
+    }
+    .episode-link.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+
+  <!-- HOME VIEW -->
+  <div id="home-view">
+    <header class="topbar">
+      <div class="brand">ReelFren</div>
+      <div class="topbar-tools">
+        <select id="lang-select" class="lang-select" aria-label="Language">
+          <option value="en" selected>EN - English</option>
+          <option value="id">ID - Indonesian</option>
+          <option value="es">ES - Spanish</option>
+          <option value="ko">KO - Korean</option>
+          <option value="zh">ZH - Chinese</option>
+        </select>
+      </div>
+    </header>
+    <main class="container">
+      <h2 class="section-title">Trending Short Dramas</h2>
+      <div id="drama-grid" class="grid"></div>
+      <div class="load-more-wrap">
+        <button id="load-more-btn" class="btn">Load More</button>
+      </div>
+    </main>
+  </div>
+
+  <!-- DRAMA DETAIL VIEW -->
+  <div id="detail-view" class="hidden">
+    <header class="topbar">
+      <button class="brand" onclick="showView('home')">
+        <i data-lucide="arrow-left"></i> Back to Home
+      </button>
+    </header>
+    <main class="container">
+      <div id="detail-hero" class="detail-hero"></div>
+      <h3 class="section-title">Episodes</h3>
+      <div id="detail-episodes" class="episode-grid" style="grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));"></div>
+    </main>
+  </div>
+
+  <!-- WATCH PLAYER VIEW -->
+  <div id="watch-view" class="watch-shell hidden">
+    <header class="topbar watch-topbar">
+      <button class="brand" onclick="closePlayer()">
+        <i data-lucide="arrow-left"></i> <span id="watch-title">ReelFren</span>
+      </button>
+      <div class="topbar-tools">
+        <button class="icon-button" onclick="toggleDrawer(true)" aria-label="Episodes">
+          <i data-lucide="list-video"></i>
+        </button>
+      </div>
+    </header>
+
+    <div class="watch-main">
+      <div class="swiper watch-swiper">
+        <div class="swiper-wrapper" id="swiper-wrapper"></div>
+      </div>
+
+      <!-- Floating Right Action Bar -->
+      <div class="watch-actions">
+        <div class="watch-action">
+          <button id="like-btn" onclick="toggleLike()"><i data-lucide="heart"></i></button>
+          <span id="like-count">0</span>
+        </div>
+        <div class="watch-action">
+          <button onclick="toggleDrawer(true)"><i data-lucide="list-video"></i></button>
+          <span>Episode</span>
+        </div>
+        <div class="watch-action">
+          <button onclick="shareDrama()"><i data-lucide="share-2"></i></button>
+          <span>Share</span>
+        </div>
+        <div class="watch-action">
+          <button id="save-btn" onclick="toggleSave()"><i data-lucide="bookmark"></i></button>
+          <span>Save</span>
+        </div>
+        <div class="watch-action">
+          <button onclick="toggleFullscreen()"><i data-lucide="maximize-2"></i></button>
+          <span>Full Screen</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Episode Matrix Drawer -->
+    <aside id="episode-drawer" class="watch-episodes">
+      <div class="episode-panel-head">
+        <h2>Episode Matrix</h2>
+        <button class="icon-button" onclick="toggleDrawer(false)"><i data-lucide="x"></i></button>
+      </div>
+      <label class="episode-range-select">
+        <span>Episode Range</span>
+        <select id="ep-range-select" class="lang-select" onchange="renderDrawerEpisodes()"></select>
+      </label>
+      <div id="drawer-episode-grid" class="episode-grid"></div>
+      <button class="btn btn-ghost" style="margin-top:16px;width:100%" onclick="closePlayer()">Drama Detail</button>
+    </aside>
+  </div>
+
+  <script>
+    let state = {
+      lang: 'en',
+      offset: 0,
+      currentDrama: null,
+      currentEp: 1,
+      swiper: null,
+      liked: false,
+      saved: false
+    };
+
+    function slugify(text) {
+      return (text || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+    }
+
+    function showView(view) {
+      document.getElementById('home-view').classList.toggle('hidden', view !== 'home');
+      document.getElementById('detail-view').classList.toggle('hidden', view !== 'detail');
+      document.getElementById('watch-view').classList.toggle('hidden', view !== 'watch');
+      lucide.createIcons();
+    }
+
+    // 1. Load Home Feed
+    async function loadHome(reset = false) {
+      if (reset) {
+        state.offset = 0;
+        document.getElementById('drama-grid').innerHTML = '';
+      }
+      const btn = document.getElementById('load-more-btn');
+      btn.textContent = 'Loading...';
+      try {
+        const res = await fetch(`/api/home?lang=${state.lang}&offset=${state.offset}`);
+        const data = await res.json();
+        const items = data.items || data.data || data.list || (Array.isArray(data) ? data : []);
+        const grid = document.getElementById('drama-grid');
+
+        items.forEach(item => {
+          const id = item.id || item.bookId || item.dramaId;
+          const provider = item.provider || 'dramabox';
+          const title = item.title || item.name || 'Untitled';
+          const cover = item.cover || item.poster || '';
+          const episodes = item.episodes || item.totalEpisodes || '?';
+          const slug = `${id}-${slugify(title)}`;
+
+          const card = document.createElement('div');
+          card.className = 'card';
+          card.onclick = () => openDrama(provider, slug, { id, provider, title, cover, episodes });
+          card.innerHTML = `
+            <div class="card-cover">
+              <img src="${cover}" alt="${title}" loading="lazy" />
+              <span class="badge">${provider}</span>
+              <span class="ep-badge">${episodes} EP</span>
+            </div>
+            <div class="card-body">
+              <div class="card-title">${title}</div>
+            </div>
+          `;
+          grid.appendChild(card);
+        });
+
+        state.offset += items.length || 20;
+      } catch (e) {
+        console.error(e);
+      } finally {
+        btn.textContent = 'Load More';
+      }
+    }
+
+    // 2. Open Drama Detail
+    async function openDrama(provider, slug, fallback) {
+      showView('detail');
+      document.getElementById('detail-hero').innerHTML = '<p>Loading drama details...</p>';
+      document.getElementById('detail-episodes').innerHTML = '';
+
+      try {
+        const res = await fetch(`/api/drama/${provider}/${slug}?lang=${state.lang}`);
+        const data = await res.json();
+        const d = data.detail || fallback;
+        d.slug = slug;
+        d.provider = provider;
+        state.currentDrama = d;
+
+        document.getElementById('detail-hero').innerHTML = `
+          <img src="${d.cover}" alt="${d.title}" />
+          <div class="detail-meta">
+            <h1>${d.title}</h1>
+            <p>${d.intro || 'No synopsis available.'}</p>
+            <button class="btn" onclick="openPlayer(1)">
+              <i data-lucide="play"></i> Start Episode 1
+            </button>
+          </div>
+        `;
+
+        const total = d.episodes || (d.videos ? d.videos.length : 1);
+        const epGrid = document.getElementById('detail-episodes');
+        for (let i = 1; i <= total; i++) {
+          const b = document.createElement('button');
+          b.className = 'episode-link';
+          b.textContent = `EP ${i}`;
+          b.onclick = () => openPlayer(i);
+          epGrid.appendChild(b);
+        }
+        lucide.createIcons();
+      } catch (e) {
+        document.getElementById('detail-hero').innerHTML = '<p>Failed to load drama details.</p>';
+      }
+    }
+
+    // 3. Open Vertical Swipe Player
+    function openPlayer(epNum) {
+      const d = state.currentDrama;
+      if (!d) return;
+      state.currentEp = epNum;
+      showView('watch');
+      document.getElementById('watch-title').textContent = d.title;
+
+      const total = d.episodes || (d.videos ? d.videos.length : 1);
+      const wrapper = document.getElementById('swiper-wrapper');
+      wrapper.innerHTML = '';
+
+      for (let i = 1; i <= total; i++) {
+        const slide = document.createElement('div');
+        slide.className = 'swiper-slide';
+        slide.innerHTML = `
+          <section class="phone-player" data-ep="${i}">
+            <div class="watch-overlay">
+              <div class="chips">
+                <span class="chip">EP ${i}</span>
+                <span class="chip">Server 1</span>
+              </div>
+            </div>
+          </section>
+        `;
+        wrapper.appendChild(slide);
+      }
+
+      if (state.swiper) state.swiper.destroy(true, true);
+      state.swiper = new Swiper('.watch-swiper', {
+        direction: 'vertical',
+        initialSlide: epNum - 1,
+        on: {
+          slideChange: function () {
+            state.currentEp = this.activeIndex + 1;
+            mountActiveEpisode(state.currentEp);
+          }
+        }
+      });
+
+      setupRangeSelector(total);
+      mountActiveEpisode(epNum);
+    }
+
+    function mountActiveEpisode(epNum) {
+      const d = state.currentDrama;
+      document.querySelectorAll('.player-frame').forEach(el => el.remove());
+      const activeSection = document.querySelector(`.phone-player[data-ep="${epNum}"]`);
+      if (!activeSection) return;
+
+      const watchUrl = `https://reelfren.net/watch/${d.provider}/${d.slug}?ep=${epNum}&lang=${state.lang}`;
+      const iframe = document.createElement('iframe');
+      iframe.className = 'player-frame';
+      iframe.src = watchUrl;
+      iframe.allowFullscreen = true;
+      iframe.allow = 'autoplay; fullscreen';
+      activeSection.prepend(iframe);
+
+      renderDrawerEpisodes();
+    }
+
+    function setupRangeSelector(total) {
+      const sel = document.getElementById('ep-range-select');
+      sel.innerHTML = '';
+      for (let start = 1; start <= total; start += 20) {
+        const end = Math.min(start + 19, total);
+        const opt = document.createElement('option');
+        opt.value = `${start}-${end}`;
+        opt.textContent = `${start}-${end}`;
+        sel.appendChild(opt);
+      }
+      renderDrawerEpisodes();
+    }
+
+    function renderDrawerEpisodes() {
+      const val = document.getElementById('ep-range-select').value || '1-20';
+      const [start, end] = val.split('-').map(Number);
+      const grid = document.getElementById('drawer-episode-grid');
+      grid.innerHTML = '';
+
+      for (let i = start; i <= end; i++) {
+        const btn = document.createElement('button');
+        btn.className = `episode-link ${i === state.currentEp ? 'active' : ''}`;
+        btn.textContent = `EP ${i}`;
+        btn.onclick = () => {
+          state.swiper.slideTo(i - 1);
+          toggleDrawer(false);
+        };
+        grid.appendChild(btn);
+      }
+    }
+
+    function toggleDrawer(open) {
+      document.getElementById('episode-drawer').classList.toggle('open', open);
+    }
+
+    function closePlayer() {
+      document.querySelectorAll('.player-frame').forEach(el => el.remove());
+      toggleDrawer(false);
+      showView('detail');
+    }
+
+    function toggleLike() {
+      state.liked = !state.liked;
+      document.getElementById('like-btn').classList.toggle('active', state.liked);
+      document.getElementById('like-count').textContent = state.liked ? '1' : '0';
+    }
+
+    function toggleSave() {
+      state.saved = !state.saved;
+      document.getElementById('save-btn').classList.toggle('active', state.saved);
+    }
+
+    function shareDrama() {
+      const d = state.currentDrama;
+      const url = `https://reelfren.net/watch/${d.provider}/${d.slug}?ep=${state.currentEp}&lang=${state.lang}`;
+      navigator.clipboard?.writeText(url);
+      alert('Episode link copied!');
+    }
+
+    function toggleFullscreen() {
+      if (!document.fullscreenElement) document.documentElement.requestFullscreen();
+      else document.exitFullscreen();
+    }
+
+    // Event Listeners
+    document.getElementById('load-more-btn').onclick = () => loadHome(false);
+    document.getElementById('lang-select').onchange = (e) => {
+      state.lang = e.target.value;
+      loadHome(true);
+    };
+
+    // Init
+    lucide.createIcons();
+    loadHome(true);
+  </script>
+</body>
+</html>
